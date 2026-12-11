@@ -88,6 +88,10 @@ header>div{min-height:64px;padding-top:8px;padding-bottom:8px}
   flex-shrink:0;
 }
 header nav{display:flex;gap:8px;align-items:center}
+@keyframes spin{to{transform:rotate(360deg)}}
+#syncBtn svg{flex-shrink:0;transition:transform .2s ease}
+#syncBtn.is-syncing svg{animation:spin .8s linear infinite}
+.sync-label{white-space:nowrap}
 
 .btn,button,select,input,textarea{font:inherit;color:inherit}
 :where(button,.btn){
@@ -717,6 +721,8 @@ summary{cursor:pointer}
   .brand-mark{width:28px;height:28px;border-radius:8px}
   header nav{gap:6px}
   header .btn,header button{padding:8px 11px;font-size:13px}
+  #syncBtn{width:44px;padding:0}
+  .sync-label{display:none}
   main{padding-top:16px;padding-bottom:calc(56px + env(safe-area-inset-bottom))}
   .catalog-head{margin-bottom:12px}
   .dish{grid-template-columns:1fr;gap:14px}
@@ -755,6 +761,10 @@ summary{cursor:pointer}
       <span>灶邊手記</span>
     </button>
     <nav>
+      <button type="button" id="syncBtn" title="同步資料庫" aria-label="同步資料庫" disabled>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        <span class="sync-label">同步</span>
+      </button>
       <a class="btn" id="sheet" hidden target="_blank" rel="noopener">試算表 ↗</a>
       <button type="button" class="primary" id="importBtn" disabled>＋ 新增食譜</button>
     </nav>
@@ -913,6 +923,7 @@ const instruction='收到食譜截圖或連結時，請讀取可見內容，同�
 $('instructions').textContent=instruction;
 
 let recipes=[],current=null,appUrl='',pending=null,editingRecipe=null,deletingRecipe=null;
+let isSyncing=false,lastSyncAt=0,noticeTimer=null;
 
 const gasCall=(name,...args)=>new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[name](...args));
 async function apiFetch(url,options){
@@ -933,10 +944,14 @@ const terms=s=>s.split(/[,，、]/).map(norm).filter(Boolean);
 const state=r=>r.ingredients.length && r.steps.length?'可料理':'待整理';
 const fmt=n=>Number(n.toPrecision(6)).toString();
 
-function setNotice(text,type=''){
+function setNotice(text,type='',autoHideMs=0){
   const n=$('notice');
+  clearTimeout(noticeTimer);
   n.textContent=text||'';
   n.className=type?'is-'+type:'';
+  if(text && autoHideMs>0){
+    noticeTimer=setTimeout(()=>{if(n.textContent===text)setNotice('')},autoHideMs);
+  }
 }
 
 function syncRoute(recipeId,replace=false){
@@ -1514,8 +1529,56 @@ async function load(){
     recipes=JSON.parse(localStorage.getItem('stove-recipes-v1')||'null')||[demo];
     $('mode').textContent='本機示範模式 · 資料儲存在此瀏覽器';
   }
+  lastSyncAt=Date.now();
+  const hm=new Date(lastSyncAt).toLocaleTimeString('zh-Hant',{hour:'2-digit',minute:'2-digit',hour12:false});
+  $('syncBtn').title='同步資料庫（上次同步 '+hm+'）';
   index();
   $('importBtn').disabled=false;
+  $('syncBtn').disabled=false;
+}
+
+async function syncNow({silent=false}={}){
+  if(isSyncing)return;
+  if(silent && ($('dialog').open || $('confirmDialog').open))return;
+  isSyncing=true;
+  const btn=$('syncBtn');
+  btn.classList.add('is-syncing');
+  if(!silent)btn.disabled=true;
+  const prevCount=recipes.length;
+  const prevIds=new Set(recipes.map(r=>r.id));
+  const viewingId=current?.id||null;
+  const viewingRev=current?.revision||null;
+  try{
+    await load();
+    if(viewingId){
+      const updated=recipes.find(r=>r.id===viewingId);
+      if(!updated){
+        goHome();
+        setNotice('這道食譜已被移除，已返回列表','info',4000);
+      }else if(updated.revision!==viewingRev){
+        show(updated,false);
+        if(!silent)setNotice('已同步最新內容', '', 3000);
+      }else{
+        current=updated;
+      }
+    }
+    const added=recipes.filter(r=>!prevIds.has(r.id)).length;
+    const diff=recipes.length-prevCount;
+    if(silent && added>0){
+      setNotice('已自動同步，新增了 '+added+' 道食譜','',3500);
+    }else if(!silent && (!viewingId || (current && current.revision===viewingRev))){
+      const msg=added>0?'已同步，新增了 '+added+' 道食譜（共 '+recipes.length+' 道）':
+        diff<0?'已同步，移除了 '+Math.abs(diff)+' 道食譜（共 '+recipes.length+' 道）':
+        '已是最新資料（共 '+recipes.length+' 道食譜）';
+      setNotice(msg,'',3000);
+    }
+  }catch(e){
+    if(!silent)setNotice('同步失敗：'+e.message,'error');
+  }finally{
+    isSyncing=false;
+    btn.classList.remove('is-syncing');
+    btn.disabled=false;
+  }
 }
 
 $('saveForm').onclick=async()=>{
@@ -1560,6 +1623,18 @@ $('save').onclick=async()=>{
 };
 
 $('homeBtn').onclick=()=>goHome();
+$('syncBtn').onclick=()=>syncNow({silent:false});
+if(live || (apiUrl && !isDemo)){
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState==='visible' && Date.now()-lastSyncAt>10000)syncNow({silent:true});
+  });
+  window.addEventListener('focus',()=>{
+    if(Date.now()-lastSyncAt>10000)syncNow({silent:true});
+  });
+  setInterval(()=>{
+    if(document.visibilityState==='visible')syncNow({silent:true});
+  },45000);
+}
 $('filterBtn').onclick=()=>{
   const opening=$('filters').hidden;
   $('filters').hidden=!opening;
