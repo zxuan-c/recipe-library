@@ -34,6 +34,10 @@ function doPost(e) {
       const id = saveRecipe(body.recipe, body.targetId || '', body.expectedRevision || '');
       return json_({ ok: true, id });
     }
+    if (body.action === 'deleteRecipe') {
+      const id = deleteRecipe(body.targetId || '', body.expectedRevision || '');
+      return json_({ ok: true, id });
+    }
     throw Error('不支援的操作');
   } catch (err) {
     return json_({ ok: false, error: err && err.message ? err.message : String(err) });
@@ -134,5 +138,32 @@ function saveRecipe(input,targetId,expectedRevision) {
       [[id,r.title,r.url,r.author,r.servings,r.minutes,JSON.stringify(r.tags),r.notes,rev,new Date().toISOString()]]);
     SpreadsheetApp.flush();
     return id;
+  });
+}
+
+function deleteByRev_(sheet, rev) {
+  if (!rev) return;
+  const last = sheet.getLastRow();
+  if (last < 2) return;
+  const revs = sheet.getRange(2, 1, last - 1, 1).getValues();
+  for (let r = revs.length - 1; r >= 0; r--) {
+    if (revs[r][0] === rev) sheet.deleteRow(r + 2);
+  }
+}
+
+function deleteRecipe(targetId, expectedRevision) {
+  if (typeof targetId !== 'string' || !targetId.trim()) throw Error('缺少食譜 ID');
+  return locked_(() => {
+    const book = book_(), recipes = records_(book);
+    const target = recipes.find(x => x.id === targetId);
+    if (!target) throw Error('找不到此食譜，可能已被刪除');
+    if (expectedRevision && target.revision !== expectedRevision) throw Error('資料已更新，請重新載入後再刪除');
+    const main = book.getSheetByName('食譜');
+    main.deleteRow(recipes.indexOf(target) + 2);
+    SpreadsheetApp.flush();
+    deleteByRev_(book.getSheetByName('食材'), target.revision);
+    deleteByRev_(book.getSheetByName('步驟'), target.revision);
+    SpreadsheetApp.flush();
+    return targetId;
   });
 }
