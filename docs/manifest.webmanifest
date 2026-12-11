@@ -1,0 +1,9 @@
+{
+  "name": "灶邊手記｜個人食譜庫",
+  "short_name": "灶邊手記",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f2f4f7",
+  "theme_color": "#f2f4f7",
+  "lang": "zh-Hant"
+}
