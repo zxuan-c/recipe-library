@@ -299,7 +299,7 @@ label input,label select,label textarea{color:var(--ink);font-size:15px;font-wei
 #clear:hover{background:#e2e8f0}
 
 /* Bento Recipe Cards */
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,285px),1fr));gap:16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px}
 .card{
   display:flex;
   flex-direction:column;
@@ -308,10 +308,10 @@ label input,label select,label textarea{color:var(--ink);font-size:15px;font-wei
   text-align:left;
   background:var(--surface);
   border:1px solid var(--line);
-  border-radius:var(--radius-card);
-  padding:20px;
-  min-height:158px;
-  gap:8px;
+  border-radius:16px;
+  padding:14px 16px;
+  min-height:0;
+  gap:6px;
   box-shadow:var(--shadow-sm);
 }
 .card:hover{
@@ -349,15 +349,14 @@ label input,label select,label textarea{color:var(--ink);font-size:15px;font-wei
 .status-pill.is-draft{background:var(--amber-bg);color:var(--amber)}
 .card strong{
   display:block;
-  font-size:19px;
+  font-size:17px;
   font-weight:700;
   letter-spacing:-.015em;
   line-height:1.35;
-  margin:2px 0 0;
+  margin:0;
   color:var(--ink);
 }
-.card-ings{font-size:14px;line-height:1.5;color:var(--muted)}
-.card-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:6px}
+.card-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:2px}
 
 .tag{
   display:inline-flex;
@@ -1052,9 +1051,6 @@ function catalog(){
       el('span',st,'status-pill'+(st==='待整理'?' is-draft':''))
     );
     b.append(top,el('strong',r.title));
-    const previewNames=r.ingredients.slice(0,4).map(i=>i.name).join('、');
-    const more=r.ingredients.length>4?' 等 '+r.ingredients.length+' 項':'';
-    if(previewNames)b.append(el('div',previewNames+more,'card-ings'));
     if(r.tags.length){
       const tagsWrap=el('div',null,'card-tags');
       for(const t of r.tags)tagsWrap.append(el('span','#'+t,'tag'));
